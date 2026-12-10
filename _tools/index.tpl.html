@@ -26,6 +26,7 @@ svg.i{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-widt
 .ttl{font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .motto{font-size:12.5px;opacity:.8;white-space:nowrap}
 .sp{flex:1}
+.newb{display:inline-block;margin-left:6px;padding:0 6px;border-radius:8px;background:#E11D48;color:#fff;font-size:10.5px;font-weight:800;line-height:17px;vertical-align:2px;letter-spacing:.02em}
 .who{font-size:12.5px;opacity:.85;white-space:nowrap;max-width:220px;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:700px){.who{display:none}}
 .ib{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:36px;height:36px;padding:0 8px;border:0;background:transparent;color:inherit;border-radius:3px;white-space:nowrap;font-size:13.5px}
@@ -306,13 +307,17 @@ function mode(m){
 }
 
 /* ---------- list ---------- */
+/* NEW 배지: 이 브라우저에서 마지막으로 연 버전보다 새 버전이 있으면 표시 */
+function seenV(){ try{ return JSON.parse(localStorage.getItem('ant_seen') || '{}') || {}; }catch(e){ return {}; } }
+function markSeen(d){ try{ const m = seenV(); m[d.id] = Math.max(m[d.id] || 0, d.versions[d.versions.length - 1].v); localStorage.setItem('ant_seen', JSON.stringify(m)); }catch(e){} }
 function showList(){
   mode('list');
   const ds = MAN.docs;   // ref(참고 자료, 처리 작업 전용)는 목록에 표시하지 않음
   $('#cnt').textContent = '자료 ' + ds.filter(d => !d.ref).length + '건';
   $('#rows').innerHTML = ds.map((d, i) => { if(d.ref) return '';
     const last = d.versions[d.versions.length - 1];
-    return '<div class="row" tabindex="0" data-i="'+i+'"><span class="id">'+esc(d.id)+'</span><span class="t">'+esc(d.title)+'</span><span class="m">v'+last.v+' · '+esc(last.date)+'</span><span class="s">'+esc(AREAS[d.area]||'')+(d.sub?' · '+esc(d.sub):'')+'</span></div>';
+    const isNew = last.v > (seenV()[d.id] || 0);
+    return '<div class="row" tabindex="0" data-i="'+i+'"><span class="id">'+esc(d.id)+'</span><span class="t">'+esc(d.title)+(isNew ? ' <span class="newb" title="마지막으로 연 뒤 새 버전이 올라옴">NEW</span>' : '')+'</span><span class="m">v'+last.v+' · '+esc(last.date)+'</span><span class="s">'+esc(AREAS[d.area]||'')+(d.sub?' · '+esc(d.sub):'')+'</span></div>';
   }).join('');
   $('#rows').querySelectorAll('.row').forEach(r => {
     r.addEventListener('click', () => openDoc(+r.dataset.i));
@@ -337,7 +342,7 @@ async function loadDraft(){
 
 /* ---------- editor ---------- */
 async function openDoc(i, v){
-  DOC = MAN.docs[i];
+  DOC = MAN.docs[i]; markSeen(DOC);
   VER = v ? DOC.versions.find(x => x.v === v) : DOC.versions[DOC.versions.length - 1];
   mode('ed');
   $('#etitle').textContent = DOC.id + ' ' + DOC.title;

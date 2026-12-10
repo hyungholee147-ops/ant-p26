@@ -132,7 +132,9 @@ main.list{max-width:1080px;margin:0 auto;padding:18px 16px 60px}
     <span class="mark">ANT</span>
     <h1>ANT 팀 자료실</h1>
     <p>팀 비밀번호를 입력하세요.</p>
-    <input id="pw" type="password" aria-label="비밀번호" required>
+    <input type="text" name="username" value="ANT" autocomplete="username" style="display:none" aria-hidden="true" tabindex="-1">
+    <input id="pw" type="password" aria-label="비밀번호" autocomplete="current-password" required>
+    <label class="small" style="display:flex;align-items:center;gap:6px;margin-top:10px;cursor:pointer"><input type="checkbox" id="remember"> 이 기기에서 30일간 로그인 유지 (개인 기기에서만)</label>
     <button class="btn" id="go" type="submit">열기</button>
     <div class="err" id="err" role="alert"></div>
     <p class="small" style="margin:12px 0 0">자료는 암호화되어 있으며 이 브라우저 안에서만 풀립니다.</p>
@@ -153,7 +155,7 @@ main.list{max-width:1080px;margin:0 auto;padding:18px 16px 60px}
     <button class="ib em" id="bundo" title="모든 수정 · 의견 지우기"><svg class="i"><use href="#i-undo"/></svg></button>
     <button class="ib em" id="bmail" title="메일 보내기"><svg class="i"><use href="#i-mail"/></svg><span class="tx">메일</span></button>
     <button class="ib run em" id="brun" title="실행"><svg class="i"><use href="#i-run"/></svg>실행<span class="n" id="ncount"></span></button>
-    <button class="ib" id="lockbtn" title="잠그기"><svg class="i"><use href="#i-lock"/></svg></button>
+    <button class="ib" id="lockbtn" title="잠그기 (이 기기의 로그인 유지도 해제)"><svg class="i"><use href="#i-lock"/></svg></button>
   </div></header>
 
   <main class="list" id="v-list">
@@ -201,7 +203,7 @@ window.addEventListener('message', e => {
 /* ---------- crypto ---------- */
 async function derive(pw){
   const base = await crypto.subtle.importKey('raw', te.encode(pw.normalize('NFC')), 'PBKDF2', false, ['deriveKey']);
-  return crypto.subtle.deriveKey({name:'PBKDF2', salt:b64d(CFG.salt), iterations:CFG.iter, hash:'SHA-256'}, base, {name:'AES-GCM', length:256}, false, ['encrypt','decrypt']);
+  return crypto.subtle.deriveKey({name:'PBKDF2', salt:b64d(CFG.salt), iterations:CFG.iter, hash:'SHA-256'}, base, {name:'AES-GCM', length:256}, true, ['encrypt','decrypt']);
 }
 async function seal(bytes){
   const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -222,28 +224,56 @@ async function gz(u8){
 }
 
 /* ---------- login / lock ---------- */
+/* 로그인 유지: 새로 고침은 탭이 열려 있는 동안(sessionStorage), 선택 시 30일(localStorage) */
+const SK = 'ant_sk', LK = 'ant_lk';
+function sget(st, k){ try{ return JSON.parse(st.getItem(k) || 'null'); }catch(e){ return null; } }
+function sdel(){ try{ sessionStorage.removeItem(SK); }catch(e){} }
+function ldel(){ try{ localStorage.removeItem(LK); }catch(e){} }
+async function keep(k, remember){
+  try{
+    const raw = b64e(new Uint8Array(await crypto.subtle.exportKey('raw', k)));
+    sessionStorage.setItem(SK, JSON.stringify({s:CFG.salt, k:raw}));
+    if(remember) localStorage.setItem(LK, JSON.stringify({s:CFG.salt, k:raw, exp:Date.now() + 30 * 864e5}));
+  }catch(e){}
+}
+async function enter(k){
+  MAN = JSON.parse(await fetchOpen(CFG.m, k));
+  KEY = k; $('#pw').value = '';
+  $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
+  $('#motto').textContent = MAN.motto || '';
+  showList(); bump();
+}
 $('#lform').addEventListener('submit', async e => {
   e.preventDefault();
   const pw = $('#pw').value; if(!pw) return;
   $('#go').disabled = true; $('#go').textContent = '여는 중'; $('#err').textContent = '';
   try{
     const k = await derive(pw);
-    MAN = JSON.parse(await fetchOpen(CFG.m, k));
-    KEY = k; $('#pw').value = '';
-    $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
-    $('#motto').textContent = MAN.motto || '';
-    showList(); bump();
+    await enter(k);
+    await keep(k, $('#remember').checked);
   }catch(err){
     $('#err').textContent = (err && err.name === 'OperationError') ? '비밀번호가 맞지 않습니다.' : '자료를 불러오지 못했습니다.';
   }finally{ $('#go').disabled = false; $('#go').textContent = '열기'; }
 });
-function lock(){
+(async () => {   // 저장된 키로 자동 입장
+  let c = sget(sessionStorage, SK);
+  if(!c || c.s !== CFG.salt){ c = sget(localStorage, LK); if(c && (c.s !== CFG.salt || !(c.exp > Date.now()))){ ldel(); c = null; } }
+  if(!c) return;
+  try{
+    const k = await crypto.subtle.importKey('raw', b64d(c.k), {name:'AES-GCM'}, true, ['encrypt','decrypt']);
+    await enter(k);
+    try{ sessionStorage.setItem(SK, JSON.stringify({s:c.s, k:c.k})); }catch(e){}
+  }catch(e){ sdel(); ldel(); }
+})();
+function lock(manual){
   KEY = null; MAN = null; DOC = null; ST = {edits:[], cmts:[]};
+  sdel(); if(manual === true) ldel();
   $('#frame').srcdoc = ''; $('#rows').innerHTML = ''; $('#items').innerHTML = '';
   $('#pop').classList.add('hidden'); $('#cpop').classList.add('hidden');
   $('#app').classList.add('hidden'); $('#login').classList.remove('hidden');
 }
-$('#lockbtn').addEventListener('click', lock);
+$('#lockbtn').addEventListener('click', () => lock(true));
+
 function bump(){ clearTimeout(idle); if(KEY) idle = setTimeout(lock, (CFG.idleMin || 30) * 60000); }
 ['click','keydown','scroll','touchstart'].forEach(ev => addEventListener(ev, bump, {passive:true}));
 

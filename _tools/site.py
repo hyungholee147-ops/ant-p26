@@ -49,7 +49,7 @@ elif cmd == 'add':
     if os.path.abspath(src) != os.path.abspath(dst):
         shutil.copyfile(src, dst)
     d['versions'].append({'v': v, 'src': os.path.relpath(dst, HERE), 'f': secrets.token_hex(8) + '.bin',
-                          'date': datetime.date.today().strftime('%y.%m.%d'), 'note': note})
+                          'date': datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).strftime('%y.%m.%d %H%M'), 'note': note})
     save(st)
     print('added', docid, 'v%d' % v)
 

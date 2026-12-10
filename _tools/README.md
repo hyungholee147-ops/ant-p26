@@ -9,7 +9,8 @@
   node apply_edits.js <src.html> <payload.json> <out.html>
   python3 site.py add <비밀번호> <docid> <html> "<메모>"
   python3 site.py build <비밀번호> <출력폴더>      # 결과를 저장소 루트로 복사 후 push
-접수 유형: 수정·의견(edits/cmts) / 메일(type=mail, to는 반드시 @samsung.com — 발송 전 재검증)
+접수 유형: 수정·의견(edits/cmts) / 메일(type=mail, to는 반드시 @samsung.com — 발송 전 재검증, fmt=docx면 회의록 Word) / 회의록 지시(type=meet)
+회의록(app 문서, 예: M-01): 문서가 자체 편집 화면을 가짐 — meet_data.py(데이터 꺼내기·넣기), meet_check.py(줄·각주·표 폭 검사), meet_tool.js(넘침 검사·판 저장·Word·HTML 출력), 작성 기준은 MEET_STYLE.md
 
 ## 처리 기록 (processed.txt)
 - 접수 코드(ANT1z./ANT1p. 로 시작하는 문자열, 공백·줄바꿈 제거) 의 sha256 16진수 64자를 한 줄에 하나씩 기록한다.

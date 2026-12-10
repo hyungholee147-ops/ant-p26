@@ -67,7 +67,7 @@ elif cmd == 'build':
             html = open(os.path.join(HERE, ver['src']), encoding='utf-8').read()
             open(os.path.join(out, ver['f']), 'wb').write(seal(k, html.encode()))
             vs.append({k2: ver[k2] for k2 in ('v', 'f', 'date', 'note')})
-        man['docs'].append(dict({'id': d['id'], 'title': d['title'], 'area': d['area'], 'sub': d['sub'], 'versions': vs}, **({'hide': d['hide']} if d.get('hide') else {})))
+        man['docs'].append(dict({'id': d['id'], 'title': d['title'], 'area': d['area'], 'sub': d['sub'], 'versions': vs}, **({'hide': d['hide']} if d.get('hide') else {}), **({'app': d['app']} if d.get('app') else {})))
     open(os.path.join(out, st['manifest']), 'wb').write(seal(k, json.dumps(man, ensure_ascii=False).encode()))
     cfg = {'salt': st['salt'], 'iter': ITER, 'm': st['manifest'], 'idleMin': 30}
     tpl = open(os.path.join(HERE, 'index.tpl.html'), encoding='utf-8').read()
@@ -106,6 +106,6 @@ elif cmd == 'pull':
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             open(dst, 'wb').write(opn(ver['f']))
             vs.append(dict(ver, src=os.path.relpath(dst, HERE)))
-        st['docs'].append(dict({'id': d['id'], 'title': d['title'], 'area': d['area'], 'sub': d['sub'], 'versions': vs}, **({'hide': d['hide']} if d.get('hide') else {})))
+        st['docs'].append(dict({'id': d['id'], 'title': d['title'], 'area': d['area'], 'sub': d['sub'], 'versions': vs}, **({'hide': d['hide']} if d.get('hide') else {}), **({'app': d['app']} if d.get('app') else {})))
     save(st)
     print('pulled', [(d['id'], len(d['versions'])) for d in st['docs']])

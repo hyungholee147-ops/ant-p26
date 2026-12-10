@@ -65,6 +65,8 @@ main.list{max-width:1080px;margin:0 auto;padding:18px 16px 60px}
 .stage{position:relative;background:#E9EDF3;overflow:hidden}
 .stage iframe{width:100%;height:100%;border:0;background:#fff;display:block}
 .hint{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:var(--ink);color:#fff;font-size:12.5px;padding:6px 12px;border-radius:3px;pointer-events:none;opacity:.92;white-space:nowrap}
+.ed.app{grid-template-columns:1fr}.ed.app .side{display:none}
+body.appdoc #bcmt,body.appdoc #bundo,body.appdoc #bdown,body.appdoc #bmail,body.appdoc #brun{display:none!important}
 .side{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
 .side h3{font-size:13px;margin:0;padding:10px 14px;border-bottom:1px solid var(--hair);color:var(--muted);display:flex;align-items:center;gap:6px}
 .side .items{overflow:auto;flex:1;padding:6px 0}
@@ -331,7 +333,8 @@ async function openDoc(i, v){
   const html = await fetchOpen(VER.f);
   await loadDraft();
   const fr = $('#frame');
-  fr.onload = () => { wire(fr); hint(''); };
+  const app = !!DOC.app; $('#v-ed').classList.toggle('app', app); document.body.classList.toggle('appdoc', app);
+  fr.onload = () => { if(!app) wire(fr); hint(''); };
   fr.srcdoc = html;
   renderItems();
 }
@@ -549,6 +552,37 @@ $('#bdown').addEventListener('click', () => {
 });
 
 /* ---------- run: 암호화된 접수 코드 → Tally ---------- */
+/* 자체 편집 기능이 있는 문서(app: 회의록 등)가 부르는 접수 통로 */
+function codeCard(title, sumHtml, code, done){
+  const id = formId(), tf = tallyFrame(code);
+  $('#card').innerHTML = '<h4>'+esc(title)+'</h4>'+ sumHtml +
+    '<p class="small">요청 내용은 암호화된 코드로만 전달됩니다. '+(code.length <= 6000 && id ? '아래 접수창에서 제출만 누르면 됩니다.' : '코드를 복사해 접수창의 코드 칸에 붙여 넣고 제출하세요.')+'</p>'+
+    (code.length > 6000 || !id ? '<textarea class="code" id="code" readonly>'+esc(code)+'</textarea><div class="acts"><button class="btn ghost" id="copy">코드 복사</button></div>' : '')+
+    (tf || '<p class="ferr">접수 폼이 연결되지 않았습니다.</p>') +
+    '<div class="acts"><button class="btn ghost" id="cno">닫기</button><button class="btn ghost" id="cdone" title="제출 후 자동으로 닫히지 않을 때만 누르세요">제출 완료</button></div>';
+  $('#pop').classList.remove('hidden');
+  const cp = $('#copy'); if(cp) cp.onclick = async () => { try{ await navigator.clipboard.writeText(code); }catch(e){ $('#code').select(); document.execCommand && document.execCommand('copy'); } cp.textContent = '복사됨'; };
+  const fin = () => { PENDING = null; $('#pop').classList.add('hidden'); done && done(); };
+  PENDING = fin; $('#cdone').onclick = fin;
+  $('#cno').onclick = () => { PENDING = null; $('#pop').classList.add('hidden'); };
+}
+window.__antHost = {
+  async submit(pay, onDone){
+    if(!DOC || !DOC.app) return;
+    const p = Object.assign({}, pay, {doc:DOC.id, v:VER.v, by:member || '', at:new Date().toISOString()});
+    const code = await makeCode(p);
+    const nchg = p.newSession ? '새 회차' : ((p.chg || []).length + '건');
+    codeCard('지시 · 제출 접수', '<div class="sum"><span>지시 <b>'+(p.inst ? '있음' : '없음')+'</b></span><span>화면 수정 <b>'+nchg+'</b></span><span>의견 <b>'+(p.pins || []).length+'</b></span><span>v'+VER.v+' 기준</span></div>', code,
+      () => { onDone && onDone(); hint('접수 완료 · 반영된 새 버전이 올라오면 버전 목록에 나타납니다'); setTimeout(() => hint(''), 6000); });
+  },
+  async mail(info){
+    if(!DOC || !DOC.app) return;
+    const to = String(info.to || '').trim(); if(!MAIL_RE.test(to)) return;
+    const code = await makeCode({type:'mail', fmt:info.fmt === 'docx' ? 'docx' : 'html', sid:info.sid || '', doc:DOC.id, v:VER.v, to, by:member || '', at:new Date().toISOString()});
+    codeCard('Word 메일 접수', '<div class="sum"><span><b>'+esc(DOC.id)+'</b> v'+VER.v+'</span><span>'+esc(info.date || '')+' 회차 Word</span><span>'+esc(to.slice(0,2))+'…@samsung.com</span></div>', code,
+      () => { hint('메일 발송 접수 완료'); setTimeout(() => hint(''), 5000); });
+  }
+};
 function formId(){ if(MAN.tally) return MAN.tally; try{ return localStorage.getItem('ant_tally_test') || ''; }catch(e){ return ''; } }
 async function makeCode(pay){ const z = await gz(te.encode(JSON.stringify(pay))); return 'ANT1' + (z.z ? 'z' : 'p') + '.' + b64e(await seal(z.d)); }
 function tallyFrame(code){

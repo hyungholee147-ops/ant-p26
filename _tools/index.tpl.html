@@ -26,6 +26,8 @@ svg.i{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-widt
 .ttl{font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .motto{font-size:12.5px;opacity:.8;white-space:nowrap}
 .sp{flex:1}
+.who{font-size:12.5px;opacity:.85;white-space:nowrap;max-width:220px;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:700px){.who{display:none}}
 .ib{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:36px;height:36px;padding:0 8px;border:0;background:transparent;color:inherit;border-radius:3px;white-space:nowrap;font-size:13.5px}
 .ib:hover{background:rgba(255,255,255,.12)}
 .ib[aria-pressed="true"]{background:#fff;color:var(--accent-ink)}
@@ -137,7 +139,6 @@ body.appdoc #bcmt,body.appdoc #bundo,body.appdoc #bdown,body.appdoc #bmail,body.
     <p>등록된 회사 메일과 비밀번호로 로그인하세요.</p>
     <input id="em" type="email" inputmode="email" aria-label="회사 메일" placeholder="이름@samsung.com" autocomplete="username" required style="margin-bottom:8px">
     <input id="pw" type="password" aria-label="비밀번호" placeholder="비밀번호" autocomplete="current-password" required>
-    <label class="small" style="display:flex;align-items:center;gap:6px;margin-top:10px;cursor:pointer"><input type="checkbox" id="remember"> 이 기기에서 30일간 로그인 유지 (개인 기기에서만)</label>
     <button class="btn" id="go" type="submit">열기</button>
     <div class="err" id="err" role="alert"></div>
     <p class="small" style="margin:12px 0 0">자료는 암호화되어 있으며 이 브라우저 안에서만 풀립니다.</p>
@@ -159,7 +160,7 @@ body.appdoc #bcmt,body.appdoc #bundo,body.appdoc #bdown,body.appdoc #bmail,body.
     <button class="ib em" id="bdown" title="다운로드 (지금 화면 그대로)"><svg class="i"><use href="#i-down"/></svg></button>
     <button class="ib em" id="bmail" title="메일 보내기"><svg class="i"><use href="#i-mail"/></svg><span class="tx">메일</span></button>
     <button class="ib run em" id="brun" title="실행"><svg class="i"><use href="#i-run"/></svg>실행<span class="n" id="ncount"></span></button>
-    <button class="ib" id="lockbtn" title="잠그기 (이 기기의 로그인 유지도 해제)"><svg class="i"><use href="#i-lock"/></svg></button>
+    <span class="who" id="who"></span><button class="ib" id="lockbtn" title="로그아웃"><svg class="i"><use href="#i-lock"/></svg><span class="tx">로그아웃</span></button>
   </div></header>
 
   <main class="list" id="v-list">
@@ -238,7 +239,6 @@ async function keep(k, remember){
   try{
     const raw = b64e(new Uint8Array(await crypto.subtle.exportKey('raw', k)));
     sessionStorage.setItem(SK, JSON.stringify({s:CFG.salt, k:raw, u:member}));
-    if(remember) localStorage.setItem(LK, JSON.stringify({s:CFG.salt, k:raw, u:member, exp:Date.now() + 30 * 864e5}));
   }catch(e){}
 }
 async function userKey(email, pw){
@@ -256,7 +256,7 @@ async function enter(k){
   MAN = JSON.parse(await fetchOpen(CFG.m, k));
   KEY = k; $('#pw').value = '';
   $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
-  $('#motto').textContent = MAN.motto || '';
+  $('#motto').textContent = MAN.motto || ''; $('#who').textContent = member;
   showList(); bump();
 }
 $('#lform').addEventListener('submit', async e => {
@@ -267,7 +267,7 @@ $('#lform').addEventListener('submit', async e => {
     const k = await userKey(em, pw);
     if(!k){ const e2 = new Error('nouser'); e2.name = 'OperationError'; throw e2; }
     await enter(k);
-    await keep(k, $('#remember').checked);
+    await keep(k);
   }catch(err){
     member = '';
     $('#err').textContent = (err && err.name === 'OperationError') ? '등록되지 않은 메일이거나 비밀번호가 맞지 않습니다.' : '자료를 불러오지 못했습니다.';
@@ -275,7 +275,8 @@ $('#lform').addEventListener('submit', async e => {
 });
 (async () => {   // 저장된 키로 자동 입장
   let c = sget(sessionStorage, SK);
-  if(!c || c.s !== CFG.salt){ c = sget(localStorage, LK); if(c && (c.s !== CFG.salt || !(c.exp > Date.now()))){ ldel(); c = null; } }
+  ldel();   // 기기 장기 보관 로그인은 쓰지 않음 — 탭을 닫으면 로그아웃
+  if(c && c.s !== CFG.salt) c = null;
   if(!c) return;
   try{
     const k = await crypto.subtle.importKey('raw', b64d(c.k), {name:'AES-GCM'}, true, ['encrypt','decrypt']);

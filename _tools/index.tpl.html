@@ -308,9 +308,9 @@ function mode(m){
 /* ---------- list ---------- */
 function showList(){
   mode('list');
-  const ds = MAN.docs;
-  $('#cnt').textContent = '자료 ' + ds.length + '건';
-  $('#rows').innerHTML = ds.map((d, i) => {
+  const ds = MAN.docs;   // ref(참고 자료, 처리 작업 전용)는 목록에 표시하지 않음
+  $('#cnt').textContent = '자료 ' + ds.filter(d => !d.ref).length + '건';
+  $('#rows').innerHTML = ds.map((d, i) => { if(d.ref) return '';
     const last = d.versions[d.versions.length - 1];
     return '<div class="row" tabindex="0" data-i="'+i+'"><span class="id">'+esc(d.id)+'</span><span class="t">'+esc(d.title)+'</span><span class="m">v'+last.v+' · '+esc(last.date)+'</span><span class="s">'+esc(AREAS[d.area]||'')+(d.sub?' · '+esc(d.sub):'')+'</span></div>';
   }).join('');

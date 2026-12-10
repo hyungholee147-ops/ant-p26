@@ -13,6 +13,7 @@
 로그인: 등록된 회사 메일 + 개인 비밀번호 (사이트 비밀번호 ANT_PW 는 운영 도구 전용, 로그인 화면에서는 쓰지 않음)
 사용자 열쇠는 메일·개인 비밀번호로 사이트 내용 열쇠를 감싼 것이며, 메일은 해시로만 index.html 에 들어감
 접수 유형: 수정·의견(edits/cmts) / 메일(type=mail, to는 반드시 @samsung.com — 발송 전 재검증, fmt=docx면 회의록 Word) / 회의록 지시(type=meet)
+참고 자료(ref, 예: X-HUB 보고보강 허브): 목록에 안 보이고 처리 작업 근거로만 씀 — ref_extract.py 로 보고서별 텍스트 추출
 회의록(app 문서, 예: M-01): 문서가 자체 편집 화면을 가짐 — meet_data.py(데이터 꺼내기·넣기), meet_check.py(줄·각주·표 폭 검사), meet_tool.js(넘침 검사·판 저장·Word·HTML 출력), 작성 기준은 MEET_STYLE.md
 
 ## 처리 기록 (processed.txt)

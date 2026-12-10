@@ -182,7 +182,7 @@ main.list{max-width:1080px;margin:0 auto;padding:18px 16px 60px}
 <div class="cpop hidden" id="cpop"></div>
 
 <script>
-const CFG = {"salt": "p4FPbVQeeYTPkgfiKhh/8A==", "iter": 600000, "m": "b76237d601851768.bin", "idleMin": 30};
+const CFG = {"salt": "LwDvmx1AGGOXXVf1Vt9/vQ==", "iter": 600000, "m": "b76237d601851768.bin", "idleMin": 30};
 (function(){
 'use strict';
 const $ = s => document.querySelector(s);
@@ -375,6 +375,7 @@ function wire(fr){
     '.ant-edited{background-color:#FFF8DC!important}::highlight(ant-edit){background-color:#FFD84D;color:inherit}.ant-mark{background:#FFD84D}'+
     '.ant-pin{position:absolute;z-index:99999;min-width:20px;height:20px;border-radius:10px 10px 10px 2px;background:#1F4FA3;color:#fff;font:700 11.5px/20px sans-serif;text-align:center;padding:0 5px;box-shadow:0 1px 3px rgba(0,0,0,.35);cursor:pointer}.ant-pin.new{background:#163C80;outline:2px solid #FFD84D}'+
     '.ant-target{outline:2px dashed #1F4FA3!important;outline-offset:2px}';
+  if(DOC && DOC.hide) st.textContent += DOC.hide + '{display:none!important}';
   d.head.appendChild(st);
   const layer = d.createElement('div'); layer.id = 'ant-layer'; layer.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0';
   body.appendChild(layer);

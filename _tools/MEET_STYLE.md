@@ -1,9 +1,13 @@
-# 회의록(app 문서) 작성 기준 — 「ES사업부장 팀장 업무공유회」 보고
+# 정기 보고(app 문서) 작성 기준
+- M-01 「ES사업부장 팀장 업무공유회」 회의록: 틀 표(주요 업무실적 / 계획 | 일정) 서식, 각주는 파란 글상자
+- M-02 「주간 사업부장회의 참고자료」: 틀 없는 서식(cfg.layout = 'plain'), 첫 쪽 오른쪽 위 본부명(team = 원전본부), 「[본부별 주요 업무 진행현황]」(hdr, shade) 아래 안건마다 「&lt; 안건 제목 &gt;」(hdr) → □ → - · • 항목, 용어 풀이 · 보충은 ※ 줄(t: ref, 11pt), 표 제목은 cap, 참고 자료는 쪽을 나눠 「※ 참 고 N : …」(hdr)
+- 같은 편집기 코드라서 아래 구조 · 검사 도구는 두 문서에 똑같이 쓴다. 회차는 보고일 단위다.
+
 
 ## 데이터 구조 (meet_data.py extract 로 꺼낸 JSON)
 - S.cfg: 서식(본문 바탕체 14pt, 표 돋움체 12pt, 각주 8pt, 단락 앞 0 · 뒤 12pt) — 바꾸지 않는다.
 - S.sessions[]: 회차 {id:'sYYYYMMDD', date:'YYYY-MM-DD', team, status, pages[], notes[], pins[], log[], versions[]}
-- page {id, gap?, blocks[]}; block {id, t, text}  t: hdr([제목]) · sq(□) · dash(-) · dot(·) · txt · cap · tbl
+- page {id, gap?, blocks[]}; block {id, t, text}  t: hdr([제목] · &lt; 안건 &gt;) · sq(□) · dash(-) · dot(·) · bul(•) · ref(※ 11pt) · txt · cap · tbl  (text 의 < > 는 &lt; &gt; 로 저장)
   - text 는 mini-HTML(<b>, <u>, <span class="bn">), 줄바꿈은 \n (Enter로 나눈 줄 = Word에서 별도 단락)
   - tbl {cols:[{w(%),a}], rows:[[{text, rs?, cs?}|null]], head:1}
   - 아래에 각주가 붙는 문단은 sa(pt)로 각주 자리 확보: 각주 줄 수 n → (n-1)×14.5+12 (표 아래 각주는 16.6)

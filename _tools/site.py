@@ -4,7 +4,7 @@
   build <pw> <outdir>                전체 암호화 출력
   decode <pw> <code-or-file>         접수 코드 복호화(JSON 출력)
   pull  <pw> <site_dir>              게시된 암호화 파일에서 state.json·docs 복원(새 작업 환경용)
-  user  add <pw> <email> <userpw>    사용자 등록(회사 메일 + 개인 비밀번호) — 로그인은 등록된 사용자만
+  user  add <pw> <email> <userpw> [--root]   사용자 등록(회사 메일 + 개인 비밀번호), --root 는 관리자(참고 자료 X-HUB 열람)
   user  del <pw> <email>             사용자 삭제
   user  list <pw>                    등록 사용자 목록
 상태 파일 state.json: salt, 문서·버전 목록, 암호화 파일 이름(비밀번호는 저장하지 않음)
@@ -30,6 +30,15 @@ def norm_email(e):
 def user_hash(salt_b64, email):
     import hashlib
     return hashlib.sha256((salt_b64 + ':' + norm_email(email)).encode()).hexdigest()
+
+def rootkey_raw(pw, salt):
+    return rawkey(pw + '\nroot', salt)
+
+def wrap_root(pw, salt_b64, email, upw):
+    salt = base64.b64decode(salt_b64)
+    uk = rawkey(norm_email(email) + '\n' + upw, salt)
+    iv = secrets.token_bytes(12)
+    return base64.b64encode(iv + AESGCM(uk).encrypt(iv, rootkey_raw(pw, salt), None)).decode()
 
 def wrap_for(pw, salt_b64, email, upw):
     """사이트 내용 열쇠를 사용자 열쇠(메일+비밀번호)로 감싼다"""
@@ -81,17 +90,24 @@ elif cmd == 'build':
         shutil.rmtree(out)
     os.makedirs(out)
     man = {'title': st['title'], 'motto': st['motto'], 'tally': st['tally'], 'members': [u['email'] for u in st.get('users', [])], 'docs': []}
+    rk = AESGCM(rootkey_raw(pw, base64.b64decode(st['salt'])))
+    rman = {'docs': [], 'roots': [u['email'] for u in st.get('users', []) if u.get('root')]}
+    st.setdefault('rmanifest', secrets.token_hex(8) + '.bin')
     for d in st['docs']:
+        isroot = bool(d.get('ref') or d.get('root'))   # 참고 자료 = 관리자 전용 (별도 열쇠)
+        kk = rk if isroot else k
         vs = []
         for ver in d['versions']:
             html = open(os.path.join(HERE, ver['src']), encoding='utf-8').read()
-            open(os.path.join(out, ver['f']), 'wb').write(seal(k, html.encode()))
+            open(os.path.join(out, ver['f']), 'wb').write(seal(kk, html.encode()))
             vs.append({k2: ver[k2] for k2 in ('v', 'f', 'date', 'note')})
-        man['docs'].append(dict({'id': d['id'], 'title': d['title'], 'area': d['area'], 'sub': d['sub'], 'versions': vs}, **{x: d[x] for x in ('hide', 'app', 'ref') if d.get(x)}))
+        (rman if isroot else man)['docs'].append(dict({'id': d['id'], 'title': d['title'], 'area': d['area'], 'sub': d['sub'], 'versions': vs}, **{x: d[x] for x in ('hide', 'app', 'ref') if d.get(x)}))
     open(os.path.join(out, st['manifest']), 'wb').write(seal(k, json.dumps(man, ensure_ascii=False).encode()))
+    open(os.path.join(out, st['rmanifest']), 'wb').write(seal(rk, json.dumps(rman, ensure_ascii=False).encode()))
+    save(st)
     assert st.get('users'), '등록된 사용자가 없습니다 — user add 먼저'
-    cfg = {'salt': st['salt'], 'iter': ITER, 'm': st['manifest'], 'idleMin': 30, 'auth': 2,
-           'users': [{'h': u['h'], 'w': u['w']} for u in st['users']]}
+    cfg = {'salt': st['salt'], 'iter': ITER, 'm': st['manifest'], 'rm': st['rmanifest'], 'idleMin': 30, 'auth': 2,
+           'users': [dict({'h': u['h'], 'w': u['w']}, **({'wr': u['wr']} if u.get('root') and u.get('wr') else {})) for u in st['users']]}
     tpl = open(os.path.join(HERE, 'index.tpl.html'), encoding='utf-8').read()
     open(os.path.join(out, 'index.html'), 'w', encoding='utf-8').write(tpl.replace('/*CFG*/{}', json.dumps(cfg)))
     print('built', sorted(os.listdir(out)))
@@ -121,16 +137,27 @@ elif cmd == 'pull':
         return k.decrypt(raw[:12], raw[12:], None)
     man = json.loads(opn(cfg['m']))
     st = {'salt': cfg['salt'], 'manifest': cfg['m'], 'title': man['title'], 'motto': man['motto'], 'tally': man.get('tally', ''), 'docs': [], 'users': []}
-    hw = {u['h']: u['w'] for u in cfg.get('users', [])}
+    hw = {u['h']: u for u in cfg.get('users', [])}
+    rman = {'docs': [], 'roots': []}
+    if cfg.get('rm'):
+        st['rmanifest'] = cfg['rm']
+        rk = AESGCM(rootkey_raw(pw, base64.b64decode(cfg['salt'])))
+        raw = open(os.path.join(sd, cfg['rm']), 'rb').read()
+        rman = json.loads(rk.decrypt(raw[:12], raw[12:], None))
     for em in man.get('members', []):
         h = user_hash(cfg['salt'], em)
-        if h in hw: st['users'].append({'email': em, 'h': h, 'w': hw[h]})
-    for d in man['docs']:
+        if h in hw:
+            u = {'email': em, 'h': h, 'w': hw[h]['w']}
+            if em in rman.get('roots', []) and hw[h].get('wr'): u.update(root=True, wr=hw[h]['wr'])
+            st['users'].append(u)
+    for d in man['docs'] + [dict(x, _root=1) for x in rman['docs']]:
+        kk = rk if d.get('_root') else k
         vs = []
         for ver in d['versions']:
             dst = os.path.join(HERE, 'docs', d['id'], 'v%d.html' % ver['v'])
             os.makedirs(os.path.dirname(dst), exist_ok=True)
-            open(dst, 'wb').write(opn(ver['f']))
+            raw = open(os.path.join(sd, ver['f']), 'rb').read()
+            open(dst, 'wb').write(kk.decrypt(raw[:12], raw[12:], None))
             vs.append(dict(ver, src=os.path.relpath(dst, HERE)))
         st['docs'].append(dict({'id': d['id'], 'title': d['title'], 'area': d['area'], 'sub': d['sub'], 'versions': vs}, **{x: d[x] for x in ('hide', 'app', 'ref') if d.get(x)}))
     st['chk'] = base64.b64encode(seal(k, b'ANT')).decode()
@@ -148,14 +175,17 @@ elif cmd == 'user':
     st.setdefault('users', [])
     if sub == 'add':
         email, upw = sys.argv[4], sys.argv[5]
+        isroot = '--root' in sys.argv[6:]
         assert '@' in email, '메일 주소 형식'
         h = user_hash(st['salt'], email)
         st['users'] = [u for u in st['users'] if u['h'] != h]
-        st['users'].append({'email': norm_email(email), 'h': h, 'w': wrap_for(pw, st['salt'], email, upw)})
+        u = {'email': norm_email(email), 'h': h, 'w': wrap_for(pw, st['salt'], email, upw)}
+        if isroot: u.update(root=True, wr=wrap_root(pw, st['salt'], email, upw))
+        st['users'].append(u)
         save(st); print('user added', norm_email(email))
     elif sub == 'del':
         h = user_hash(st['salt'], sys.argv[4]); n = len(st['users'])
         st['users'] = [u for u in st['users'] if u['h'] != h]; save(st); print('user deleted' if len(st['users']) < n else 'not found')
     elif sub == 'list':
-        print('\n'.join(u['email'] for u in st['users']) or '(없음)')
+        print('\n'.join(u['email'] + (' (root)' if u.get('root') else '') for u in st['users']) or '(없음)')
 

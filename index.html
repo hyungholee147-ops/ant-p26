@@ -186,7 +186,7 @@ body.appdoc #bcmt,body.appdoc #bundo,body.appdoc #bdown,body.appdoc #bmail,body.
 <div class="cpop hidden" id="cpop"></div>
 
 <script>
-const CFG = {"salt": "LwDvmx1AGGOXXVf1Vt9/vQ==", "iter": 600000, "m": "b76237d601851768.bin", "idleMin": 30, "auth": 2, "users": [{"h": "da8665d0be82c85884dc98b6801f25116e3c5e436d06e8b47fa7d8701f2cbc01", "w": "xveOKKRBHQl4VGSAx2pnbRaTGP21uf1rY45RistS8Vbsci4CgKYVrL8LdZDix4ghtoRCz3oQf7A9a+XA"}]};
+const CFG = {"salt": "LwDvmx1AGGOXXVf1Vt9/vQ==", "iter": 600000, "m": "b76237d601851768.bin", "rm": "164f648c1ffb03cc.bin", "idleMin": 30, "auth": 2, "users": [{"h": "da8665d0be82c85884dc98b6801f25116e3c5e436d06e8b47fa7d8701f2cbc01", "w": "dN79MaXELP02OaM4dnSfwNRQhIHZkuwPDCik8Tw+ZeRyilb7tiS9K4YJnSYh5P8V1i40GiyS6J+yGgt4", "wr": "fOb4IBstwe6EkY/0WpkDGlZZZYqXnOK/f8KA0SuQW0gRKAKe3cw7xtfo9we/DAdOL2mOqmpPOsqzImkE"}, {"h": "c33ecc62680154dd4727070b760f6c4a6ba1c8a528c187f60afe214d4d831474", "w": "33O1n3F8gpP/4xuMNts72ZEY++H1+HkxHEMtk/QyIHfcjRu916plMMQKZLcyrhPy2jOUvea3KNn5BUmR"}]};
 (function(){
 'use strict';
 const $ = s => document.querySelector(s);
@@ -196,7 +196,7 @@ const b64e = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s +
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const AREAS = {I:'I 핵융합 EPC 역량 강화', II:'II 국내 실증로(CPD)', III:'III 해외 선도사 EPC', C:'공통'};
 let member = '';
-let KEY = null, MAN = null, idle = null;
+let KEY = null, MAN = null, idle = null, RKEY = null, RRAW = '';   // RKEY: 관리자(root) 전용 자료 열쇠
 let DOC = null, VER = null, ST = {edits: [], cmts: []}, cmtMode = false, PENDING = null;
 /* Tally 제출 신호(postMessage)를 받으면 「제출 완료」를 자동 처리 */
 window.addEventListener('message', e => {
@@ -239,7 +239,7 @@ function ldel(){ try{ localStorage.removeItem(LK); }catch(e){} }
 async function keep(k, remember){
   try{
     const raw = b64e(new Uint8Array(await crypto.subtle.exportKey('raw', k)));
-    sessionStorage.setItem(SK, JSON.stringify({s:CFG.salt, k:raw, u:member}));
+    sessionStorage.setItem(SK, JSON.stringify({s:CFG.salt, k:raw, u:member, r:RRAW}));
   }catch(e){}
 }
 async function userKey(email, pw){
@@ -251,10 +251,14 @@ async function userKey(email, pw){
   const w = b64d(rec.w);
   const raw = new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM', iv:w.slice(0,12)}, uk, w.slice(12)));
   member = em;
+  RKEY = null; RRAW = '';
+  if(rec.wr){ const wr = b64d(rec.wr); const rr = new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM', iv:wr.slice(0,12)}, uk, wr.slice(12)));
+    RRAW = b64e(rr); RKEY = await crypto.subtle.importKey('raw', rr, {name:'AES-GCM'}, false, ['encrypt','decrypt']); }
   return crypto.subtle.importKey('raw', raw, {name:'AES-GCM'}, true, ['encrypt','decrypt']);
 }
 async function enter(k){
   MAN = JSON.parse(await fetchOpen(CFG.m, k));
+  if(RKEY && CFG.rm){ try{ const RM = JSON.parse(await fetchOpen(CFG.rm, RKEY)); (RM.docs || []).forEach(d => MAN.docs.push(Object.assign(d, {root:true}))); }catch(e){} }
   KEY = k; $('#pw').value = '';
   $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
   $('#motto').textContent = MAN.motto || ''; $('#who').textContent = member;
@@ -282,12 +286,13 @@ $('#lform').addEventListener('submit', async e => {
   try{
     const k = await crypto.subtle.importKey('raw', b64d(c.k), {name:'AES-GCM'}, true, ['encrypt','decrypt']);
     member = c.u || '';
+    RRAW = c.r || ''; RKEY = RRAW ? await crypto.subtle.importKey('raw', b64d(RRAW), {name:'AES-GCM'}, false, ['encrypt','decrypt']) : null;
     await enter(k);
-    try{ sessionStorage.setItem(SK, JSON.stringify({s:c.s, k:c.k, u:member})); }catch(e){}
+    try{ sessionStorage.setItem(SK, JSON.stringify({s:c.s, k:c.k, u:member, r:RRAW})); }catch(e){}
   }catch(e){ sdel(); ldel(); }
 })();
 function lock(manual){
-  KEY = null; MAN = null; DOC = null; ST = {edits:[], cmts:[]}; member = '';
+  KEY = null; RKEY = null; RRAW = ''; MAN = null; DOC = null; ST = {edits:[], cmts:[]}; member = '';
   sdel(); if(manual === true) ldel();
   $('#frame').srcdoc = ''; $('#rows').innerHTML = ''; $('#items').innerHTML = '';
   $('#pop').classList.add('hidden'); $('#cpop').classList.add('hidden');
@@ -313,8 +318,9 @@ function markSeen(d){ try{ const m = seenV(); m[d.id] = Math.max(m[d.id] || 0, d
 function showList(){
   mode('list');
   const ds = MAN.docs;   // ref(참고 자료, 처리 작업 전용)는 목록에 표시하지 않음
-  $('#cnt').textContent = '자료 ' + ds.filter(d => !d.ref).length + '건';
-  $('#rows').innerHTML = ds.map((d, i) => { if(d.ref) return '';
+  const vis = d => !d.ref || d.root;   // 참고 자료는 관리자(root)에게만 보임
+  $('#cnt').textContent = '자료 ' + ds.filter(vis).length + '건';
+  $('#rows').innerHTML = ds.map((d, i) => { if(!vis(d)) return '';
     const last = d.versions[d.versions.length - 1];
     const isNew = last.v > (seenV()[d.id] || 0);
     return '<div class="row" tabindex="0" data-i="'+i+'"><span class="id">'+esc(d.id)+'</span><span class="t">'+esc(d.title)+(isNew ? ' <span class="newb" title="마지막으로 연 뒤 새 버전이 올라옴">NEW</span>' : '')+'</span><span class="m">v'+last.v+' · '+esc(last.date)+'</span><span class="s">'+esc(AREAS[d.area]||'')+(d.sub?' · '+esc(d.sub):'')+'</span></div>';
@@ -351,7 +357,7 @@ async function openDoc(i, v){
   $('#vnote').textContent = VER.note ? ('v' + VER.v + ' : ' + VER.note) : '';
   setCmt(false);
   hint('불러오는 중');
-  const html = await fetchOpen(VER.f);
+  const html = await fetchOpen(VER.f, DOC.root ? RKEY : undefined);
   await loadDraft();
   const fr = $('#frame');
   const app = !!DOC.app; $('#v-ed').classList.toggle('app', app); document.body.classList.toggle('appdoc', app);
